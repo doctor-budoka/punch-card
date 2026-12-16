@@ -440,3 +440,34 @@ fn update_time_behind(day: Day) -> Result<(), String> {
         return Err("Can't update time behind: The day isn't over yet".to_string());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use test_case::test_case;
+
+    fn to_args(args: &[&str]) -> Vec<String> {
+        return args.iter().map(|x: &&str| x.to_string()).collect();
+    }
+
+    #[test_case(&[], &[], None ; "no args")]
+    #[test_case(&["Lunch"], &["Lunch"], None ; "just a name")]
+    #[test_case(&["30"], &["30"], None ; "a number without the flag is a name")]
+    #[test_case(&["-m", "30"], &[], Some(30) ; "short flag")]
+    #[test_case(&["--minutes", "30"], &[], Some(30) ; "long flag")]
+    #[test_case(&["Lunch", "-m", "30"], &["Lunch"], Some(30) ; "name before flag")]
+    #[test_case(&["-m", "30", "Lunch"], &["Lunch"], Some(30) ; "name after flag")]
+    fn test_parse_args_for_pause(args: &[&str], names: &[&str], minutes: Option<i64>) {
+        let out = parse_args_for_pause(to_args(args)).unwrap();
+        assert_eq!(out, (to_args(names), minutes));
+    }
+
+    #[test_case(&["-m"] ; "missing minutes")]
+    #[test_case(&["-m", "abc"] ; "minutes not a number")]
+    #[test_case(&["-m", "1.5"] ; "minutes not whole")]
+    #[test_case(&["-m", "30", "--minutes", "20"] ; "flag given twice")]
+    #[test_case(&["--minutes=30"] ; "unrecognised flag")]
+    fn test_parse_args_for_pause_errors(args: &[&str]) {
+        assert!(parse_args_for_pause(to_args(args)).is_err());
+    }
+}

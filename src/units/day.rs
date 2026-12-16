@@ -598,3 +598,73 @@ pub fn create_daily_dir_if_not_exists() {
     let daily_dir: String = BASE_DIR.to_string() + &(DAILY_DIR.to_string());
     create_dir_if_not_exists(&daily_dir);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    use test_case::test_case;
+
+    fn get_test_time(hour: u32, minute: u32) -> DateTime<Local> {
+        return Local
+            .with_ymd_and_hms(2025, 1, 15, hour, minute, 0)
+            .unwrap();
+    }
+
+    fn get_test_day() -> Day {
+        return Day::new(&get_test_time(9, 0), "Work".to_string(), 480, None);
+    }
+
+    #[test_case(1 ; "one minute")]
+    #[test_case(30 ; "part of the block")]
+    #[test_case(60 ; "the whole block")]
+    fn test_add_past_break(minutes: i64) {
+        let now: DateTime<Local> = get_test_time(10, 0);
+        let mut day: Day = get_test_day();
+        day.add_past_break("Break".to_string(), minutes, &now)
+            .unwrap();
+
+        assert!(!day.on_break);
+        assert_eq!(day.timeblocks.len(), 3);
+        assert_eq!(day.get_task_name(1), "Break");
+        assert_eq!(
+            day.timeblocks[1].get_start().as_dt(),
+            now - Duration::minutes(minutes)
+        );
+        assert_eq!(day.timeblocks[1].get_end().unwrap().as_dt(), now);
+        assert_eq!(day.get_latest_task_name(), "Work");
+        assert!(!day.timeblocks[2].has_end());
+
+        day.end_day_at(&now, false).unwrap();
+        assert_eq!(day.get_total_break_time_secs(), Some(minutes * 60));
+        assert_eq!(day.get_time_done_secs(), Some((60 - minutes) * 60));
+    }
+
+    #[test_case(0 ; "zero")]
+    #[test_case(-30 ; "negative")]
+    #[test_case(61 ; "before the block started")]
+    #[test_case(i64::MAX ; "very large")]
+    fn test_add_past_break_errors_for_bad_minutes(minutes: i64) {
+        let mut day: Day = get_test_day();
+        let result = day.add_past_break("Break".to_string(), minutes, &get_test_time(10, 0));
+        assert!(result.is_err());
+        assert_eq!(day.timeblocks.len(), 1);
+    }
+
+    #[test]
+    fn test_add_past_break_errors_when_on_break() {
+        let mut day: Day = get_test_day();
+        day.start_break_at("Break".to_string(), &get_test_time(9, 30))
+            .unwrap();
+        let result = day.add_past_break("Break".to_string(), 10, &get_test_time(10, 0));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_add_past_break_errors_when_day_has_ended() {
+        let mut day: Day = get_test_day();
+        day.end_day_at(&get_test_time(9, 30), false).unwrap();
+        let result = day.add_past_break("Break".to_string(), 10, &get_test_time(10, 0));
+        assert!(result.is_err());
+    }
+}
