@@ -8,7 +8,7 @@ With the move to remote working and flexible working hours, it can be hard to tr
 
 Once it's installed you can start your day by running `punch in`. The following subcommands can be run once the you have "punched in" for the day:
 
-- `pause`: To take a break.
+- `pause`: To take a break. You can optionally give the break a name. If you forgot to pause, you can use `--minutes` or `-m` with a whole number of minutes (e.g. `punch pause -m 30` or `punch pause Lunch -m 30`): This adds a break of that length ending now and puts you back on your current task.
 - `resume`: To resume after you come back from a break. You should give it a new task name for the black about to start.
 - `out`: Ends the day. If you end the day while on a break, the break is automatically ended. This also works if you end up working after midnight too.
 - `task`: Used to start a new time-block for working on a new task. Used for task time-tracking.

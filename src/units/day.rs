@@ -142,6 +142,37 @@ impl Day {
         }
     }
 
+    pub fn add_past_break(
+        &mut self,
+        break_name: String,
+        minutes: i64,
+        at: &DateTime<Local>,
+    ) -> Result<(), &str> {
+        if self.has_ended() {
+            return Err("Can't add a past break because day is already over!");
+        }
+        if self.on_break {
+            return Err("Can't add a past break because day is already on break");
+        }
+        if minutes <= 0 {
+            return Err("The length of a past break should be a positive number of minutes!");
+        }
+        let current_block_start: Dt = self
+            .timeblocks
+            .last()
+            .expect("Expected there to be an ongoing block!")
+            .get_start();
+        if (*at - current_block_start.as_dt()).num_minutes() < minutes {
+            return Err("Can't add a past break that starts before the current task started!");
+        }
+
+        let current_task: String = self.get_latest_task_name();
+        let break_start: DateTime<Local> = *at - Duration::minutes(minutes);
+        self.start_break_at(break_name, &break_start)
+            .expect("We've checked that we aren't on a break");
+        return self.start_new_block(current_task, at);
+    }
+
     pub fn restart_day(
         &mut self,
         break_name: String,

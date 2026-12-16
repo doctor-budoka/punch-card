@@ -94,10 +94,22 @@ fn parse_args_for_punch_out(other_args: Vec<String>) -> Result<bool, String> {
 }
 
 pub fn take_break(now: &DateTime<Local>, other_args: Vec<String>, mut day: Day) {
-    let resolved_break_name: Result<String, &str> = get_name_for_break(other_args);
+    let parsed_args: Result<(Vec<String>, Option<i64>), String> = parse_args_for_pause(other_args);
+    if let Err(msg) = parsed_args {
+        eprintln!("{}", msg);
+        exit(1);
+    }
+    let (name_args, minutes) = parsed_args.expect("We've handled errors");
+
+    let resolved_break_name: Result<String, &str> = get_name_for_break(name_args);
     if let Err(msg) = resolved_break_name {
         eprintln!("{}", msg);
         exit(1);
+    }
+    if let Some(minutes) = minutes {
+        let break_name: String = resolved_break_name.expect("We've handled errors");
+        add_past_break(now, break_name, minutes, day);
+        return;
     }
     let break_result: Result<(), &str> = day.start_break_at(
         resolved_break_name.expect("break_name error should already have been handled"),
@@ -124,12 +136,62 @@ pub fn take_break(now: &DateTime<Local>, other_args: Vec<String>, mut day: Day) 
     }
 }
 
+fn parse_args_for_pause(other_args: Vec<String>) -> Result<(Vec<String>, Option<i64>), String> {
+    let mut name_args: Vec<String> = Vec::new();
+    let mut minutes: Option<i64> = None;
+    let mut args_iter = other_args.into_iter();
+    while let Some(arg) = args_iter.next() {
+        if (arg == "--minutes") | (arg == "-m") {
+            if minutes.is_some() {
+                return Err(format!("'{}' should only be given once!", arg));
+            }
+            let value: String = args_iter.next().unwrap_or_default();
+            let parse_result: Result<i64, std::num::ParseIntError> = value.parse::<i64>();
+            if let Err(_) = parse_result {
+                return Err(format!("'{}' needs a whole number of minutes!", arg));
+            }
+            minutes = parse_result.ok();
+        } else if arg.starts_with('-') {
+            return Err(format!("Unrecognised argument or flag: {}", arg));
+        } else {
+            name_args.push(arg);
+        }
+    }
+    return Ok((name_args, minutes));
+}
+
+fn add_past_break(now: &DateTime<Local>, break_name: String, minutes: i64, mut day: Day) {
+    let break_result: Result<(), &str> = day.add_past_break(break_name, minutes, &now);
+    if let Ok(_) = break_result {
+        println!(
+            "Added a break of {} minutes. Back to work at '{}'",
+            minutes, &now
+        );
+        write_day(&day);
+
+        if !day.has_ended() {
+            day.end_day_at(&now, false)
+                .expect("We should be able to end the day");
+        }
+
+        let summary_result = print_day_summary(&day, true);
+        if let Err(err_msg) = summary_result {
+            eprintln!("{}", err_msg);
+            exit(1);
+        }
+    } else {
+        let msg = break_result.unwrap_err();
+        eprintln!("{}", msg);
+        exit(1);
+    }
+}
+
 pub fn get_name_for_break(other_args: Vec<String>) -> Result<String, &'static str> {
     let default_break_name = get_config().get_default_break_task().to_owned();
     return match other_args.len() {
         0 => Ok(default_break_name),
         1 => Ok(other_args[0].to_owned()),
-        _ => Err("'punch pause' should have at most one argument!"),
+        _ => Err("'punch pause' should have at most one break name!"),
     };
 }
 
